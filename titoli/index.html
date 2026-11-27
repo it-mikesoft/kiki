@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Confronto titoli — KiKi KaiKai</title>
+<style>
+  :root {
+    --bg: #0a0a0e;
+    --panel: #16161e;
+    --border: #2a2a36;
+    --text: #ececf2;
+    --muted: #8e8ea0;
+    --accent: #f0c040;
+    --ok: #3ecf8e;
+    --warn: #e8a838;
+    --danger: #e85d5d;
+    --bar-h: 44px;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 13px; line-height: 1.3;
+    -webkit-text-size-adjust: 100%;
+    touch-action: manipulation;
+  }
+  a { color: var(--accent); }
+  #app {
+    width: 100vw; height: 100vh; height: 100dvh;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  #bar {
+    flex: 0 0 var(--bar-h); height: var(--bar-h);
+    display: flex; align-items: center; gap: 6px; flex-wrap: nowrap;
+    padding: 0 8px; border-bottom: 1px solid var(--border);
+    background: #101018; overflow-x: auto; overflow-y: hidden;
+  }
+  #bar .title { font-weight: 650; white-space: nowrap; margin-right: 4px; }
+  #bar .sep { width: 1px; height: 22px; background: var(--border); flex: 0 0 auto; }
+  button, select, .chip {
+    appearance: none; border: 1px solid var(--border);
+    background: var(--panel); color: var(--text);
+    padding: 5px 9px; border-radius: 7px; font-size: 12px;
+    cursor: pointer; white-space: nowrap; flex: 0 0 auto;
+  }
+  button.primary { background: var(--accent); color: #1a1200; border-color: var(--accent); font-weight: 650; }
+  button.on { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  #sync {
+    font-variant-numeric: tabular-nums; color: var(--muted);
+    white-space: nowrap; font-size: 11px;
+  }
+  #sync.ok { color: var(--ok); }
+  #sync.bad { color: var(--danger); font-weight: 650; }
+  #stage {
+    flex: 1 1 auto; min-height: 0; position: relative;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; padding: 4px;
+  }
+  #grid {
+    display: grid; gap: 4px;
+    width: 100%; height: 100%;
+    place-content: center;
+  }
+  .cell {
+    position: relative; background: #000; border: 1px solid var(--border);
+    border-radius: 6px; overflow: hidden;
+    width: var(--cell-w); height: var(--cell-h);
+    justify-self: center; align-self: center;
+  }
+  .cell .tag {
+    position: absolute; z-index: 3; left: 4px; top: 4px;
+    background: rgba(0,0,0,0.65); color: #fff;
+    padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: 650;
+    pointer-events: none; max-width: calc(100% - 8px);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  body.blind .cell .tag .name { display: none; }
+  body.blind .cell .tag .blind-only { display: inline; }
+  .cell .tag .blind-only { display: none; }
+  body.blind.revealed .cell .tag .name { display: inline; }
+  .cell iframe {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    border: 0; background: #000;
+  }
+  .cell .overlay {
+    position: absolute; inset: 0; z-index: 2;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.5);
+  }
+  .cell .overlay.hidden { display: none; }
+  .cell .stat {
+    position: absolute; z-index: 3; left: 4px; bottom: 4px;
+    background: rgba(0,0,0,0.65); color: #c8c8d4;
+    padding: 2px 6px; border-radius: 4px; font-size: 10px;
+    font-variant-numeric: tabular-nums; pointer-events: none;
+  }
+
+  /* pannello voti a scomparsa */
+  #drawer-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.45);
+    z-index: 40; display: none;
+  }
+  #drawer-backdrop.open { display: block; }
+  #drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: min(380px, 100vw);
+    background: var(--panel); border-left: 1px solid var(--border);
+    z-index: 50; transform: translateX(100%); transition: transform 0.18s ease;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  #drawer.open { transform: translateX(0); }
+  #drawer header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 12px; border-bottom: 1px solid var(--border);
+  }
+  #drawer .body { flex: 1; overflow: auto; padding: 10px 12px; }
+  .vote-card {
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px; margin-bottom: 10px; background: #121218;
+  }
+  .vote-card h3 { margin: 0 0 6px; font-size: 13px; }
+  .crit { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin: 4px 0; }
+  .stars button { min-width: 28px; min-height: 28px; padding: 3px 6px; }
+  .stars button.on { background: var(--accent); color: #1a1200; border-color: var(--accent); }
+  textarea {
+    width: 100%; min-height: 48px; margin-top: 6px;
+    background: #0a0a0e; color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px; font: inherit;
+  }
+  #laya-note {
+    display: none; position: absolute; left: 8px; right: 8px; bottom: 8px;
+    z-index: 5; background: rgba(20,16,8,0.92); border: 1px solid var(--warn);
+    color: #f5e6b8; padding: 8px 10px; border-radius: 8px; font-size: 11px;
+  }
+  #laya-note.show { display: block; }
+  body.public #laya-note { display: none !important; }
+  button.primary.on { color: #1a1200; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="bar">
+    <span class="title">Confronto titoli</span>
+    <a href="https://it-mikesoft.github.io/kiki/v6/" target="_blank" rel="noopener">v6 ufficiale</a>
+    <span class="sep"></span>
+    <button type="button" class="primary" id="btn-play-all">Gioca tutti</button>
+    <button type="button" id="btn-start-games" title="Esce dal titolo in tutte le build">Start partita</button>
+    <select id="decider" title="Decisore autoplay">
+      <option value="manual">Manuale (tastiera)</option>
+      <option value="replay" id="opt-replay">Autoplay: replay MAME (solo locale)</option>
+      <option value="rules">Autoplay: regole</option>
+      <option value="laya" id="opt-laya" disabled>Autoplay: Laya (non disponibile)</option>
+    </select>
+    <button type="button" id="btn-autoplay">Avvia autoplay</button>
+    <button type="button" id="btn-stop-auto">Stop</button>
+    <span class="sep"></span>
+    <button type="button" id="btn-blind">Cieca</button>
+    <button type="button" id="btn-reveal" hidden>Rivela</button>
+    <button type="button" id="btn-votes">Voti</button>
+    <span class="sep"></span>
+    <span id="sync">sincronizzati: —</span>
+  </div>
+  <div id="stage">
+    <div id="grid"></div>
+    <div id="laya-note"></div>
+  </div>
+</div>
+
+<div id="drawer-backdrop"></div>
+<div id="drawer" aria-hidden="true">
+  <header>
+    <strong>Schede di voto</strong>
+    <div>
+      <button type="button" id="btn-export">Esporta JSON</button>
+      <button type="button" id="btn-close-drawer">Chiudi</button>
+    </div>
+  </header>
+  <div class="body" id="votes-body"></div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var AGENTS = [
+    { id: "qwenpi", agent: "qwenpi", model: "Qwen3.8-27B pi (locale)", durata: "19 min", chiamate: 40, token: "1,24 M", commit: "1568779", dir: "qwenpi/" },
+    { id: "inkling", agent: "inkling", model: "Inkling 2 Mini (locale)", durata: "30 min", chiamate: 101, token: "7,9 M", commit: "8be4613", dir: "inkling/" },
+    { id: "coder", agent: "coder", model: "Qwen3-Coder-Next (locale)", durata: "32 min", chiamate: 97, token: "6,6 M", commit: "a4d01e3", dir: "coder/" },
+    { id: "glm", agent: "glm", model: "GLM-4.7-Flash (locale, non finito)", durata: "73 min, fermato", chiamate: 58, token: "2,9 M", commit: "0570078", dir: "glm/" },
+    { id: "claude", agent: "claude", model: "Haiku 5.5 (cloud)", durata: "8 min", chiamate: 37, token: "5,6 M", commit: "5e1a012", dir: "claude/" }
+  ];
+  var CRITERIA = [
+    { key: "aspetto", label: "Aspetto" },
+    { key: "leggibilita", label: "Leggibilità" },
+    { key: "fedelta", label: "Fedeltà allo spirito arcade" },
+    { key: "funziona", label: "Funziona (start, G, M, tocco)" }
+  ];
+  var KEY_BITS = {
+    // physical-ish: W/Up, S/Down, D/Right, A/Left, Z shot, X wand
+    87: 1, 38: 1, 83: 2, 40: 2, 68: 4, 39: 4, 65: 8, 37: 8, 90: 16, 88: 32
+  };
+  var STORAGE_KEY = "kk-titoli-voti-v1";
+  var BLIND_ORDER_KEY = "kk-titoli-blind-order-v1";
+  var LAYA_URL = "http://127.0.0.1:8791";
+  var IS_LOCAL = /^(localhost|127\.0\.0\.1|vulcano\.local)$/.test(location.hostname);
+  if (!IS_LOCAL) { document.body.classList.add("public"); var ol = document.getElementById("opt-laya"); if (ol) ol.textContent = "Autoplay: Laya (solo in locale)"; var o = document.getElementById("opt-replay"); if (o) { o.disabled = true; o.textContent = "Autoplay: replay MAME (solo in locale)"; } }
+
+  var stateVotes = loadVotes();
+  var blindOrder = null;
+  var keyMask = 0xFF;
+  var playTogether = false;
+  var autoplay = null; // { mode, timer, idx, frames, lastMask }
+  var replayFrames = null;
+  var layaOk = false;
+
+  function loadVotes() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); } catch (e) { return {}; }
+  }
+  function saveVotes() { localStorage.setItem(STORAGE_KEY, JSON.stringify(stateVotes)); }
+  function ensureVote(id) {
+    if (!stateVotes[id]) stateVotes[id] = { aspetto: 0, leggibilita: 0, fedelta: 0, funziona: 0, nota: "" };
+    return stateVotes[id];
+  }
+  function shuffle(a) {
+    a = a.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+  function letterFor(id) {
+    if (!blindOrder) return "?";
+    var i = blindOrder.indexOf(id);
+    return i >= 0 ? String.fromCharCode(65 + i) : "?";
+  }
+
+  /* ---------- layout senza scroll ---------- */
+  function layout() {
+    var stage = document.getElementById("stage");
+    var grid = document.getElementById("grid");
+    var W = stage.clientWidth;
+    var H = stage.clientHeight;
+    var gap = 4;
+    var best = { cols: 2, rows: 2, scale: 0, cw: 0, ch: 0 };
+    var N = AGENTS.length, options = [];
+    for (var c = 1; c <= N; c++) options.push({ cols: c, rows: Math.ceil(N / c) });
+    options.forEach(function (o) {
+      var cellW = (W - gap * (o.cols - 1)) / o.cols;
+      var cellH = (H - gap * (o.rows - 1)) / o.rows;
+      if (cellW <= 1 || cellH <= 1) return;
+      var scale = Math.min(cellW / 448, cellH / 512);
+      if (scale > best.scale) {
+        best = { cols: o.cols, rows: o.rows, scale: scale, cw: Math.floor(448 * scale), ch: Math.floor(512 * scale) };
+      }
+    });
+    grid.style.gridTemplateColumns = "repeat(" + best.cols + ", " + best.cw + "px)";
+    grid.style.gridTemplateRows = "repeat(" + best.rows + ", " + best.ch + "px)";
+    grid.style.setProperty("--cell-w", best.cw + "px");
+    grid.style.setProperty("--cell-h", best.ch + "px");
+    document.documentElement.style.setProperty("--layout-cols", String(best.cols));
+  }
+
+  /* ---------- cards ---------- */
+  function buildGrid() {
+    var grid = document.getElementById("grid");
+    grid.innerHTML = "";
+    AGENTS.forEach(function (a) {
+      var cell = document.createElement("div");
+      cell.className = "cell";
+      cell.dataset.agent = a.id;
+      var tag = document.createElement("div");
+      tag.className = "tag";
+      tag.innerHTML = '<span class="blind-only">Versione ' + letterFor(a.id) + "</span>" +
+        '<span class="name">' + a.agent + " · " + a.commit + "</span>";
+      cell.appendChild(tag);
+      var iframe = document.createElement("iframe");
+      iframe.title = a.agent;
+      iframe.setAttribute("allow", "autoplay; gamepad; fullscreen");
+      iframe.dataset.src = a.dir + "index.html?agent=" + encodeURIComponent(a.id);
+      var overlay = document.createElement("div");
+      overlay.className = "overlay";
+      var b = document.createElement("button");
+      b.type = "button";
+      b.textContent = "Avvia";
+      b.addEventListener("click", function () { startOne(cell); });
+      overlay.appendChild(b);
+      cell.appendChild(iframe);
+      cell.appendChild(overlay);
+      var stat = document.createElement("div");
+      stat.className = "stat";
+      stat.textContent = "—";
+      cell.appendChild(stat);
+      grid.appendChild(cell);
+    });
+    buildVoteDrawer();
+    layout();
+  }
+
+  function startOne(cell) {
+    var iframe = cell.querySelector("iframe");
+    var overlay = cell.querySelector(".overlay");
+    if (iframe.dataset.started !== "1") {
+      iframe.src = iframe.dataset.src;
+      iframe.dataset.started = "1";
+    }
+    overlay.classList.add("hidden");
+    try { iframe.contentWindow && iframe.contentWindow.focus(); } catch (e) {}
+  }
+
+  function eachCell(fn) {
+    Array.prototype.forEach.call(document.querySelectorAll(".cell"), fn);
+  }
+
+  function bridgeOf(cell) {
+    try {
+      var w = cell.querySelector("iframe").contentWindow;
+      if (w && w.KK_BRIDGE && w.KK_BRIDGE.ready) return w.KK_BRIDGE;
+    } catch (e) {}
+    return null;
+  }
+
+  function stateOf(cell) {
+    try {
+      var w = cell.querySelector("iframe").contentWindow;
+      if (!w) return null;
+      if (w.KK_BRIDGE && w.KK_BRIDGE.getState) {
+        try { w.KK_BRIDGE.getState(); } catch (e) {}
+      }
+      var raw = w.KK_STATE;
+      if (!raw) return null;
+      return typeof raw === "string" ? JSON.parse(raw) : raw;
+    } catch (e) { return null; }
+  }
+
+  function broadcastInput(mask) {
+    eachCell(function (cell) {
+      var b = bridgeOf(cell);
+      if (!b) return;
+      try {
+        b.setExclusive(true);
+        b.setInput(mask);
+      } catch (e) {}
+    });
+  }
+
+  function playAll() {
+    playTogether = true;
+    eachCell(function (cell) { startOne(cell); });
+    document.getElementById("btn-play-all").classList.add("on");
+    // attendi il ponte, poi exclusive (senza forzare mask 0xFF se autoplay già attivo)
+    setTimeout(function () {
+      eachCell(function (cell) {
+        var b = bridgeOf(cell);
+        if (b) {
+          try {
+            b.setExclusive(true);
+            if (!autoplay) b.setInput(0xFF);
+          } catch (e) {}
+        }
+      });
+    }, 1500);
+  }
+
+  function startGames() {
+    eachCell(function (cell) {
+      startOne(cell);
+      var tryN = 0;
+      var t = setInterval(function () {
+        var b = bridgeOf(cell);
+        tryN++;
+        if (b) {
+          try { b.setExclusive(true); b.start(); } catch (e) {}
+          clearInterval(t);
+        } else if (tryN > 40) clearInterval(t);
+      }, 250);
+    });
+  }
+
+  /* ---------- tastiera replicata ---------- */
+  function onKey(ev, down) {
+    if (!playTogether && (!autoplay || autoplay.mode === "manual")) {
+      // senza "Gioca tutti" la tastiera va all'iframe focalizzato
+      return;
+    }
+    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    var bit = KEY_BITS[ev.keyCode];
+    if (!bit) return;
+    ev.preventDefault();
+    if (down) keyMask &= ~bit;
+    else keyMask |= bit;
+    if (!autoplay || autoplay.mode === "manual") {
+      broadcastInput(keyMask);
+    }
+  }
+  window.addEventListener("keydown", function (e) { onKey(e, true); }, true);
+  window.addEventListener("keyup", function (e) { onKey(e, false); }, true);
+
+  /* ---------- sync monitor ---------- */
+  function updateSync() {
+    var states = [];
+    eachCell(function (cell) {
+      var st = stateOf(cell);
+      var stat = cell.querySelector(".stat");
+      if (st && st.scene === "stage") {
+        stat.textContent = "f=" + st.frame + " sc=" + st.score + " xy=" + st.px + "," + st.py;
+        states.push({ id: cell.dataset.agent, st: st });
+      } else if (st && st.scene === "title") {
+        stat.textContent = "titolo";
+      } else {
+        stat.textContent = st && st.bridge ? "ponte ok" : "—";
+      }
+    });
+    var el = document.getElementById("sync");
+    if (states.length < 2) {
+      el.textContent = "sincronizzati: in attesa (" + states.length + "/" + AGENTS.length + ")";
+      el.className = "";
+      return;
+    }
+    var f0 = states[0].st.frame;
+    var s0 = states[0].st.score;
+    var p0 = states[0].st.px + "," + states[0].st.py;
+    var sameF = states.every(function (x) { return x.st.frame === f0; });
+    var sameS = states.every(function (x) { return x.st.score === s0; });
+    var sameP = states.every(function (x) { return (x.st.px + "," + x.st.py) === p0; });
+    if (sameF && sameS && sameP) {
+      el.textContent = "sincronizzati ✓ f=" + f0 + " score=" + s0 + " (" + states.length + ")";
+      el.className = "ok";
+    } else {
+      var detail = states.map(function (x) {
+        return x.id + ":f" + x.st.frame + "/sc" + x.st.score;
+      }).join(" · ");
+      el.textContent = "DIVERGONO ✗ " + detail;
+      el.className = "bad";
+    }
+  }
+  setInterval(updateSync, 200);
+
+  /* ---------- decisori ---------- */
+  function rulesDecide(st) {
+    // byte active-low
+    var mask = 0xFF;
+    if (!st || st.scene !== "stage" || st.dead || st.game_over) {
+      // sul titolo o idle: niente; se titolo prova start altrove
+      return mask;
+    }
+    var px = st.px | 0, py = st.py | 0;
+    var enemies = st.enemies || [];
+    var nearest = null, bestD = 1e9;
+    enemies.forEach(function (e) {
+      var dx = (e.x | 0) - px, dy = (e.y | 0) - py;
+      var d = Math.abs(dx) + Math.abs(dy);
+      if (d < bestD) { bestD = d; nearest = { e: e, dx: dx, dy: dy, d: d }; }
+    });
+    // avanza (UP) di default; strafe se minaccia laterale vicina
+    mask &= ~1; // up
+    if (nearest && nearest.d < 80) {
+      if (Math.abs(nearest.dy) > Math.abs(nearest.dx) + 8) {
+        // minaccia più "orizzontale" nel sistema ROM: py è l'asse orizzontale vista
+        if (nearest.dy > 0) mask &= ~8; // left
+        else mask &= ~4; // right
+      }
+      if (nearest.d < 56) mask &= ~16; // shot
+      if (nearest.d < 28) { mask |= 1; mask &= ~32; } // stop up, wand
+    } else {
+      // sparo periodico leggero
+      if ((st.frame | 0) % 45 < 8) mask &= ~16;
+    }
+    return mask & 0xFF;
+  }
+
+  function loadReplay(cb) {
+    if (replayFrames) { cb(replayFrames); return; }
+    fetch("replay/player_move.json")
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (d) {
+        replayFrames = d.frames || [];
+        cb(replayFrames);
+      })
+      .catch(function (err) {
+        alert("Replay non trovato in locale: " + err.message);
+        cb(null);
+      });
+  }
+
+  function stopAutoplay() {
+    if (autoplay && autoplay.timer) clearInterval(autoplay.timer);
+    autoplay = null;
+    document.getElementById("btn-autoplay").classList.remove("on");
+  }
+
+  function startAutoplay() {
+    var mode = document.getElementById("decider").value;
+    if (mode === "manual") {
+      playTogether = true;
+      broadcastInput(keyMask);
+      return;
+    }
+    if (mode === "laya" && !layaOk) {
+      showLayaNote(true);
+      return;
+    }
+    stopAutoplay();
+    playTogether = true;
+    playAll();
+    startGames();
+    autoplay = { mode: mode, timer: null, idx: 0, frames: null, lastMask: 0xFF, pending: false };
+
+    function tick() {
+      if (!autoplay) return;
+      if (autoplay.mode === "replay") {
+        var frames = autoplay.frames;
+        if (!frames || !frames.length) return;
+        if (autoplay.idx >= frames.length) autoplay.idx = 0;
+        var mask = frames[autoplay.idx].in & 0xFF;
+        autoplay.idx++;
+        autoplay.lastMask = mask;
+        broadcastInput(mask);
+        return;
+      }
+      if (autoplay.mode === "rules") {
+        var st = null;
+        eachCell(function (cell) {
+          if (st) return;
+          var s = stateOf(cell);
+          if (s && s.scene === "stage") st = s;
+        });
+        var mask = rulesDecide(st || { scene: "title" });
+        autoplay.lastMask = mask;
+        broadcastInput(mask);
+        return;
+      }
+      if (autoplay.mode === "laya") {
+        if (autoplay.pending) return;
+        var stL = null;
+        eachCell(function (cell) {
+          if (stL) return;
+          var s = stateOf(cell);
+          if (s && s.scene === "stage") stL = s;
+        });
+        if (!stL) {
+          broadcastInput(0xFF);
+          return;
+        }
+        autoplay.pending = true;
+        fetch(LAYA_URL + "/decide", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ state: stL })
+        }).then(function (r) { return r.json(); }).then(function (d) {
+          if (!autoplay) return;
+          autoplay.pending = false;
+          var mask = (d && d.ok && typeof d.mask === "number") ? (d.mask & 0xFF) : 0xFF;
+          autoplay.lastMask = mask;
+          broadcastInput(mask);
+        }).catch(function () {
+          if (autoplay) autoplay.pending = false;
+        });
+      }
+    }
+
+    if (mode === "replay") {
+      loadReplay(function (frames) {
+        if (!frames) { stopAutoplay(); return; }
+        autoplay.frames = frames;
+        autoplay.timer = setInterval(tick, 1000 / 60);
+        document.getElementById("btn-autoplay").classList.add("on");
+      });
+    } else {
+      autoplay.timer = setInterval(tick, mode === "laya" ? 120 : 1000 / 60);
+      document.getElementById("btn-autoplay").classList.add("on");
+    }
+  }
+
+  function showLayaNote(force) {
+    var el = document.getElementById("laya-note");
+    el.classList.add("show");
+    el.innerHTML =
+      "<strong>Laya non guida ancora KiKi KaiKai «out of the box».</strong> " +
+      "Laya (<a href='https://github.com/NandhaKishorM/laya' target='_blank' rel='noopener'>NandhaKishorM/laya</a>) " +
+      "è un motore System‑1 di decisioni tipizzate su testo/immagini (~33&nbsp;ms sul checkpoint encoder), " +
+      "non una policy di gioco. Per usarlo serve: (1) il ponte di stato (c’è), " +
+      "(2) un servizio locale <code>tools/titoli_laya_server.py</code> con <code>pip install laya</code>, " +
+      "(3) criteri zero‑shot o meglio esempi/Learner su tracce MAME. " +
+      "Senza il servizio la voce resta disattivata. " +
+      (force ? "Avvio autoplay Laya annullato." : "");
+  }
+
+  function probeLaya() {
+    fetch(LAYA_URL + "/health").then(function (r) { return r.json(); }).then(function (d) {
+      layaOk = !!(d && d.ok && d.laya);
+      var opt = document.getElementById("opt-laya");
+      if (layaOk) {
+        opt.disabled = false;
+        opt.textContent = "Autoplay: Laya (locale :8791)";
+      } else {
+        opt.disabled = true;
+        opt.textContent = "Autoplay: Laya (servizio assente)";
+        showLayaNote(false);
+      }
+    }).catch(function () {
+      layaOk = false;
+      var opt = document.getElementById("opt-laya");
+      opt.disabled = true;
+      opt.textContent = "Autoplay: Laya (servizio assente)";
+      showLayaNote(false);
+    });
+  }
+
+  /* ---------- cieca / voti ---------- */
+  function applyBlind(on) {
+    document.body.classList.toggle("blind", on);
+    document.body.classList.remove("revealed");
+    document.getElementById("btn-reveal").hidden = !on;
+    document.getElementById("btn-blind").classList.toggle("on", on);
+    if (on) {
+      try { blindOrder = JSON.parse(sessionStorage.getItem(BLIND_ORDER_KEY) || "null"); } catch (e) { blindOrder = null; }
+      if (!blindOrder || blindOrder.length !== AGENTS.length) {
+        blindOrder = shuffle(AGENTS.map(function (a) { return a.id; }));
+        sessionStorage.setItem(BLIND_ORDER_KEY, JSON.stringify(blindOrder));
+      }
+      var grid = document.getElementById("grid");
+      blindOrder.forEach(function (id) {
+        var cell = grid.querySelector('.cell[data-agent="' + id + '"]');
+        if (cell) grid.appendChild(cell);
+      });
+    } else {
+      var grid2 = document.getElementById("grid");
+      AGENTS.forEach(function (a) {
+        var cell = grid2.querySelector('.cell[data-agent="' + a.id + '"]');
+        if (cell) grid2.appendChild(cell);
+      });
+    }
+    eachCell(function (cell) {
+      var tag = cell.querySelector(".tag .blind-only");
+      if (tag) tag.textContent = "Versione " + letterFor(cell.dataset.agent);
+    });
+    layout();
+  }
+
+  function buildVoteDrawer() {
+    var body = document.getElementById("votes-body");
+    body.innerHTML = "";
+    AGENTS.forEach(function (a) {
+      var v = ensureVote(a.id);
+      var card = document.createElement("div");
+      card.className = "vote-card";
+      card.innerHTML = "<h3>" + a.agent + " <span style='color:var(--muted);font-weight:400'>" + a.model + " · " + a.commit + "</span></h3>";
+      CRITERIA.forEach(function (c) {
+        var row = document.createElement("div");
+        row.className = "crit";
+        row.innerHTML = "<label>" + c.label + "</label>";
+        var stars = document.createElement("div");
+        stars.className = "stars";
+        for (var n = 1; n <= 5; n++) {
+          (function (score) {
+            var b = document.createElement("button");
+            b.type = "button";
+            b.textContent = String(score);
+            if (v[c.key] === score) b.classList.add("on");
+            b.addEventListener("click", function () {
+              ensureVote(a.id)[c.key] = score;
+              saveVotes();
+              Array.prototype.forEach.call(stars.querySelectorAll("button"), function (btn, i) {
+                btn.classList.toggle("on", i + 1 <= score);
+              });
+            });
+            stars.appendChild(b);
+          })(n);
+        }
+        row.appendChild(stars);
+        card.appendChild(row);
+      });
+      var ta = document.createElement("textarea");
+      ta.placeholder = "Nota libera…";
+      ta.value = v.nota || "";
+      ta.addEventListener("input", function () { ensureVote(a.id).nota = ta.value; saveVotes(); });
+      card.appendChild(ta);
+      body.appendChild(card);
+    });
+  }
+
+  function openDrawer(open) {
+    document.getElementById("drawer").classList.toggle("open", open);
+    document.getElementById("drawer-backdrop").classList.toggle("open", open);
+    document.getElementById("drawer").setAttribute("aria-hidden", open ? "false" : "true");
+  }
+
+  function exportVotes() {
+    var payload = {
+      exported_at: new Date().toISOString(),
+      blind_order: blindOrder,
+      agents: AGENTS.map(function (a) {
+        return { id: a.id, agent: a.agent, model: a.model, commit: a.commit, voto: ensureVote(a.id) };
+      })
+    };
+    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "kk-titoli-voti.json";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 400);
+  }
+
+  /* ---------- boot ---------- */
+  buildGrid();
+  window.addEventListener("resize", layout);
+  window.addEventListener("orientationchange", function () { setTimeout(layout, 200); });
+  document.getElementById("btn-play-all").addEventListener("click", playAll);
+  document.getElementById("btn-start-games").addEventListener("click", startGames);
+  document.getElementById("btn-autoplay").addEventListener("click", startAutoplay);
+  document.getElementById("btn-stop-auto").addEventListener("click", function () {
+    stopAutoplay();
+    keyMask = 0xFF;
+    broadcastInput(0xFF);
+  });
+  document.getElementById("btn-blind").addEventListener("click", function () {
+    applyBlind(!document.body.classList.contains("blind"));
+  });
+  document.getElementById("btn-reveal").addEventListener("click", function () {
+    document.body.classList.add("revealed");
+  });
+  document.getElementById("btn-votes").addEventListener("click", function () { openDrawer(true); });
+  document.getElementById("btn-close-drawer").addEventListener("click", function () { openDrawer(false); });
+  document.getElementById("drawer-backdrop").addEventListener("click", function () { openDrawer(false); });
+  document.getElementById("btn-export").addEventListener("click", exportVotes);
+  probeLaya();
+})();
+</script>
+</body>
+</html>
