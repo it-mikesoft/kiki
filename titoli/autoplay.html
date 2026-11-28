@@ -80,6 +80,23 @@
     background: rgba(0,0,0,0.45);
   }
   .cell .overlay.hidden { display: none; }
+  .cell .loadbar {
+    position: absolute; z-index: 5; left: 8%; right: 8%; bottom: 28%;
+    height: 8px; border-radius: 4px; background: rgba(255,255,255,0.15);
+    overflow: hidden; display: none;
+  }
+  .cell.loading .loadbar { display: block; }
+  .cell .loadbar > i {
+    display: block; height: 100%; width: 0%; background: var(--accent);
+    transition: width 0.2s linear;
+  }
+  .cell .loadlabel {
+    position: absolute; z-index: 5; left: 8%; right: 8%; bottom: 18%;
+    text-align: center; color: #ddd; font-size: 10px; display: none;
+  }
+  .cell.loading .loadlabel { display: block; }
+  .cell.offscreen { outline: 1px dashed #333; }
+  #bar #panel-cap { color: var(--muted); }
 </style>
 </head>
 <body>
@@ -104,6 +121,15 @@
     </select>
     <label style="display:inline-flex;gap:4px;align-items:center;white-space:nowrap;color:var(--muted)">
       <input type="checkbox" id="follow-pointer"> segui puntatore
+    </label>
+    <span class="sep"></span>
+    <label id="panel-cap" title="Quanti riquadri caricare">Riquadri
+      <select id="max-panels">
+        <option value="6">6</option>
+        <option value="4">4</option>
+        <option value="2">2</option>
+        <option value="1">1</option>
+      </select>
     </label>
     <span class="sep"></span>
     <span id="sync">scarto: —</span>
@@ -134,6 +160,7 @@
   var LAYA_URL = "http://127.0.0.1:8791";
   var BC_URL = "http://127.0.0.1:8792";
   var R2_BASE = "https://pub-eb1a69df64c14509a75e93337fb07fd7.r2.dev/titoli";
+  var AUTO_PATH = "auto2"; // Round 6: wasm condiviso + mainPack per agente
   var host = location.hostname;
   var IS_LOCAL_HOST = /^(localhost|127\.0\.0\.1|vulcano\.local)$/.test(host);
   var FORCE_PUBLIC = /[?&]force_public=1(?:&|$)/.test(location.search);
@@ -181,12 +208,22 @@
   }
 
   function agentDir(a) {
-    // Simulazione pubblica in locale: shell sottili in _r2pub/ con executable → R2.
-    // Su gh-pages le build autoplay stanno in titoli/auto/<agente>/ (R2: titoli/auto/…);
-    // titoli/<agente>/ resta il confronto titoli di ieri (senza ponte che forza lo start).
-    if (USE_R2 && IS_LOCAL_HOST) return "_r2pub/" + a.id + "/";
-    if (!IS_LOCAL) return "auto/" + a.id + "/";
+    // Round 6: shell auto2 (wasm comune su R2). Confronto titoli resta titoli/<agente>/.
+    // Locale+force_public: _r2pub2/; gh-pages: auto2/<agente>/; locale pieno: build locale.
+    if (USE_R2 && IS_LOCAL_HOST) return "_r2pub2/" + a.id + "/";
+    if (!IS_LOCAL) return AUTO_PATH + "/" + a.id + "/";
     return a.dir;
+  }
+
+  function maxPanels() {
+    var sel = document.getElementById("max-panels");
+    var n = sel ? (parseInt(sel.value, 10) || 6) : 6;
+    // telefono: default 2 se non scelto dall'utente
+    if (!sel.dataset.user && window.matchMedia && window.matchMedia("(max-width: 700px)").matches) {
+      sel.value = "2";
+      n = 2;
+    }
+    return n;
   }
 
   function buildGrid() {
@@ -194,6 +231,7 @@
     grid.innerHTML = "";
     var list = AGENTS_PUBLIC.slice();
     if (IS_LOCAL) list = list.concat(AGENTS_LOCAL_EXTRA);
+    list = list.slice(0, maxPanels());
     list.forEach(function (a) {
       var cell = document.createElement("div");
       cell.className = "cell";
@@ -207,6 +245,7 @@
         '<div class="hud"><div class="tag" title="' + tip + '">' + tag + '</div><div class="stat">—</div></div>' +
         sub +
         '<div class="overlay"><button type="button">Avvia</button></div>' +
+        '<div class="loadbar"><i></i></div><div class="loadlabel">in coda</div>' +
         '<div class="fail">non parte: resta sul titolo</div>' +
         '<div class="bottom"><button type="button" class="spk" title="Audio da questo riquadro">🔊</button><span class="mode" style="color:#aaa"></span></div>';
       var iframe = document.createElement("iframe");
@@ -222,12 +261,12 @@
         }
       });
       grid.appendChild(cell);
-      // se manca la cartella (es. v6 non ancora costruita in locale), togli il riquadro
       fetch(agentDir(a) + "index.html", { method: "HEAD" }).then(function (r) {
         if (!r.ok) { cell.remove(); layout(); }
       }).catch(function () { cell.remove(); layout(); });
     });
     layout();
+    setupOffscreenPause();
   }
 
   function eachCell(fn) {
@@ -303,96 +342,149 @@
     applyAudioPolicy();
   }
 
-  // Memoria isteresi rulesDecide *(not ROM)*: evita tremolio sinistra/destra.
-  var rulesMem = { lat: 0, hold: 0, aimHold: 0, aimLat: 0 };
+  // Memoria rulesDecide *(not ROM)*: isteresi + velocità stimate per schivata predittiva.
+  var rulesMem = { lat: 0, hold: 0, aimHold: 0, aimLat: 0, prev: {}, prevFrame: -1 };
 
   function rulesDecide(st) {
     var mask = 0xFF;
     if (!st || st.scene !== "stage" || st.dead || st.game_over) return mask;
     var px = st.px | 0, py = st.py | 0;
+    var frame = st.frame | 0;
     var enemies = st.enemies || [];
     var shots = st.enemy_shots || [];
-    // Convenzione del ponte: dx/dy = pos - player. La schivata usa dy come asse
-    // laterale (come le regole Round 2–4); avanti ≈ |dx| piccolo o nemico vicino.
-    function rel(e) {
+    // Convenzione del ponte: dx/dy = pos - player. Laterale = dy; avanti (scroll) ≈ −depth su dx.
+    function rel(e, bullet) {
       var dx = e.dx != null ? (e.dx | 0) : ((e.x | 0) - px);
       var dy = e.dy != null ? (e.dy | 0) : ((e.y | 0) - py);
-      return { dx: dx, dy: dy, d: Math.abs(dx) + Math.abs(dy), lat: dy, depth: dx };
+      var key = bullet
+        ? ("b:" + (e.k != null ? e.k : (dx + "," + dy)))
+        : ("e:" + (e.k != null ? e.k : (e.fam + ":" + dx + "," + dy)));
+      var prev = rulesMem.prev[key];
+      var vx = 0, vy = 0;
+      if (prev && rulesMem.prevFrame >= 0 && frame - rulesMem.prevFrame <= 4) {
+        var dt = Math.max(1, frame - prev.frame);
+        vx = (dx - prev.dx) / dt;
+        vy = (dy - prev.dy) / dt;
+      } else if (bullet) {
+        // euristica: proiettile in avvicinamento sul asse profondità
+        vx = dx > 0 ? -2.5 : (dx < 0 ? 2.5 : -2);
+        vy = Math.abs(dy) < 8 ? 0 : (dy > 0 ? -0.5 : 0.5);
+      } else {
+        vx = dx > 20 ? -1.2 : (dx < -10 ? 0.4 : -0.6);
+        vy = 0;
+      }
+      return { key: key, dx: dx, dy: dy, vx: vx, vy: vy, d: Math.abs(dx) + Math.abs(dy), lat: dy, depth: dx, bullet: !!bullet, fam: e.fam | 0 };
     }
     var threats = [];
-    enemies.forEach(function (e) { threats.push(rel(e)); });
-    shots.forEach(function (e) {
-      var t = rel(e);
-      t.bullet = true;
-      threats.push(t);
-    });
-    var nearest = null, bestD = 1e9, closeCount = 0, ahead = null, aheadScore = 1e9;
-    var dodge = 0; // -1 left, +1 right
-    var dodgeUrgency = 0;
+    enemies.forEach(function (e) { threats.push(rel(e, false)); });
+    shots.forEach(function (e) { threats.push(rel(e, true)); });
+    // aggiorna memoria velocità
+    var nextPrev = {};
     threats.forEach(function (t) {
-      if (t.d < bestD) { bestD = t.d; nearest = t; }
-      if (t.d < 40) closeCount++;
-      // "davanti": poco laterale, profondità moderata
+      nextPrev[t.key] = { dx: t.dx, dy: t.dy, frame: frame };
+    });
+    rulesMem.prev = nextPrev;
+    rulesMem.prevFrame = frame;
+
+    var LOOK = 12; // fotogrammi di proiezione *(not ROM)*
+    function project(t, f, pLat, pUp) {
+      // Avanzando (up) il player aumenta x → dx relativo del nemico diminuisce.
+      var pdx = t.dx + t.vx * f - (pUp ? 1.2 * f : 0);
+      var pdy = t.dy + t.vy * f - pLat * 1.5 * f;
+      return { dx: pdx, dy: pdy, d: Math.abs(pdx) + Math.abs(pdy) };
+    }
+    function riskFor(pLat, pUp) {
+      var risk = 0, hit = 0, nearest = 1e9;
+      threats.forEach(function (t) {
+        var rad = t.bullet ? 16 : 20;
+        // ignora nemici molto dietro o molto lontani
+        if (t.depth < -40 || t.d > 160) return;
+        for (var f = 1; f <= LOOK; f++) {
+          var p = project(t, f, pLat, pUp);
+          var dist = Math.max(Math.abs(p.dx), Math.abs(p.dy));
+          if (dist < nearest) nearest = dist;
+          if (dist < rad) {
+            hit++;
+            risk += (t.bullet ? 10 : 6) * (LOOK + 1 - f);
+          } else if (dist < rad + 12) {
+            risk += (t.bullet ? 2 : 1) * (LOOK + 1 - f) * 0.2;
+          }
+        }
+        // già in corsia e vicino
+        if (Math.abs(t.lat) < rad && t.depth > -20 && t.depth < 36) {
+          risk += t.bullet ? 35 : 14;
+        }
+      });
+      // sopravvivenza > avanzata: piccolo bonus all'avanzata solo se rischio basso
+      if (pUp) risk -= (risk < 25 ? 4 : 0.5);
+      if (pLat === 0) risk -= 0.4;
+      return { risk: risk, hit: hit, nearest: nearest };
+    }
+
+    var candidates = [];
+    [-1, 0, 1].forEach(function (lat) {
+      [true, false].forEach(function (up) {
+        var r = riskFor(lat, up);
+        candidates.push({ lat: lat, up: up, risk: r.risk, hit: r.hit, nearest: r.nearest });
+      });
+    });
+    candidates.sort(function (a, b) {
+      if (a.hit !== b.hit) return a.hit - b.hit;
+      if (a.risk !== b.risk) return a.risk - b.risk;
+      // a parità di rischio basso: preferisci avanzare; poi meno movimento
+      if (a.up !== b.up) return a.up ? -1 : 1;
+      return Math.abs(a.lat) - Math.abs(b.lat);
+    });
+    // se il migliore ha hit, prendi il meno rischioso comunque; se rischio alto ferma avanzata
+    var best = candidates[0];
+    var wantLat = best.lat;
+    var wantUp = best.up;
+    // priorità sopravvivenza: ferma l'avanzata solo con collisione prevista o rischio alto
+    if (best.hit > 0 || best.risk > 80) wantUp = false;
+    if (best.hit > 3 && wantLat === 0) {
+      var left = riskFor(-1, false), right = riskFor(1, false);
+      wantLat = left.risk <= right.risk ? -1 : 1;
+      wantUp = false;
+    }
+
+    // Sparo anticipato: bersaglio in avvicinamento dall'alto/fronte
+    var wantShot = false, wantWand = false;
+    var closeCount = 0, nearestD = 1e9, ahead = null, aheadScore = 1e9;
+    threats.forEach(function (t) {
+      if (t.d < nearestD) nearestD = t.d;
+      if (t.d < 36) closeCount++;
+      var approaching = t.vx < -0.3 || (t.depth > 0 && t.depth < 160);
       var as = Math.abs(t.lat) * 2 + Math.max(0, -t.depth);
-      if (Math.abs(t.lat) < 48 && t.d < 120 && as < aheadScore) {
+      if (approaching && Math.abs(t.lat) < 56 && t.depth > -20 && t.depth < 150 && as < aheadScore) {
         aheadScore = as;
         ahead = t;
       }
-      // collisione entro qualche frame: stessa corsia, in avvicinamento
-      var lane = t.bullet ? 28 : 22;
-      var window = t.bullet ? 90 : 70;
-      if (Math.abs(t.lat) <= lane && t.depth > -window && t.depth < 36) {
-        var urg = (lane - Math.abs(t.lat) + 1) * (t.bullet ? 3 : 1) + Math.max(0, 40 - Math.abs(t.depth));
-        if (urg > dodgeUrgency) {
-          dodgeUrgency = urg;
-          // via dalla minaccia sull'asse laterale; se lat≈0 scegli lato stabile
-          if (t.lat > 4) dodge = -1;      // minaccia a +dy → vai −dy (destra, bit 4)
-          else if (t.lat < -4) dodge = 1; // minaccia a −dy → sinistra (bit 8)
-          else dodge = rulesMem.lat !== 0 ? rulesMem.lat : 1;
-        }
-      }
     });
-
-    var wantLat = 0; // -1 left(bit8), +1 right(bit4)
-    var wantUp = true;
-    var wantShot = false;
-    var wantWand = false;
-
-    if (dodgeUrgency > 0) {
-      wantLat = dodge;
-      // in schivata urgente fermati solo se davvero addosso
-      if (dodgeUrgency > 70 && nearest && nearest.d < 28) wantUp = false;
-    } else if (ahead && Math.abs(ahead.lat) > 16 && ahead.d < 80) {
-      // allinea al bersaglio davanti (con isteresi)
-      wantLat = ahead.lat > 0 ? 1 : -1;
-    } else if (nearest && nearest.d < 55 && Math.abs(nearest.lat) > Math.abs(nearest.depth) + 10) {
-      wantLat = nearest.lat > 0 ? 1 : -1;
-    }
-
-    if (closeCount >= 3 || (nearest && nearest.d < 22)) {
+    if (closeCount >= 3 || nearestD < 20) {
       wantWand = true;
       wantUp = false;
-    } else if (ahead && ahead.d < 96) {
+    } else if (ahead && ahead.depth > 36 && ahead.depth < 140 && Math.abs(ahead.lat) < 40) {
+      wantShot = true; // anticipo: ancora lontano
+    } else if (ahead && ahead.d < 100) {
       wantShot = true;
-    } else if (nearest && nearest.d < 72) {
+    } else if (nearestD < 70) {
       wantShot = true;
-    } else if (((st.frame | 0) % 40) < 10) {
-      wantShot = true; // sparo periodico se via libera
+    } else if ((frame % 36) < 8) {
+      wantShot = true;
     }
-    // via libera: avanza sempre (già wantUp=true)
 
-    // Isteresi laterale: tieni la scelta ~12 tick se non c'è urgenza nuova
+    // Isteresi laterale
     if (wantLat !== 0) {
       if (wantLat === rulesMem.lat && rulesMem.hold > 0) {
         rulesMem.hold--;
-      } else if (dodgeUrgency > 40 || rulesMem.hold <= 0 || wantLat === rulesMem.lat) {
+      } else if (best.hit > 0 || best.risk > 40 || rulesMem.hold <= 0 || wantLat === rulesMem.lat) {
         rulesMem.lat = wantLat;
-        rulesMem.hold = 12;
+        rulesMem.hold = best.hit > 0 ? 8 : 12;
       } else {
         wantLat = rulesMem.lat;
         rulesMem.hold--;
       }
-    } else if (rulesMem.hold > 0) {
+    } else if (rulesMem.hold > 0 && best.hit === 0) {
       wantLat = rulesMem.lat;
       rulesMem.hold--;
     } else {
@@ -469,13 +561,86 @@
     });
   }
 
+  function setLoadProgress(cell, pct, label) {
+    cell.classList.add("loading");
+    var bar = cell.querySelector(".loadbar > i");
+    var lab = cell.querySelector(".loadlabel");
+    if (bar) bar.style.width = Math.max(0, Math.min(100, pct)) + "%";
+    if (lab) lab.textContent = label || (Math.round(pct) + "%");
+  }
+  function clearLoading(cell) {
+    cell.classList.remove("loading");
+  }
+
+  // Caricamento progressivo: al massimo 2 iframe in parallelo (wasm condiviso via cache HTTP).
+  function loadCellsProgressive(concurrency) {
+    concurrency = concurrency || 2;
+    return new Promise(function (resolve) {
+      var cells = Array.prototype.slice.call(document.querySelectorAll(".cell"));
+      var i = 0, active = 0, done = 0;
+      function pump() {
+        while (active < concurrency && i < cells.length) {
+          (function (cell) {
+            active++;
+            setLoadProgress(cell, 2, "scarico…");
+            startOne(cell);
+            var t0 = Date.now();
+            (function poll() {
+              if (bridgeOf(cell)) {
+                setLoadProgress(cell, 100, "pronto");
+                clearLoading(cell);
+                active--; done++;
+                if (done >= cells.length) resolve();
+                else pump();
+                return;
+              }
+              // stima grezza finché il shell non manda postMessage
+              var elapsed = Date.now() - t0;
+              var est = Math.min(95, 5 + elapsed / 4000 * 90);
+              setLoadProgress(cell, est, "scarico…");
+              if (elapsed > (USE_R2 ? 300000 : 60000)) {
+                clearLoading(cell);
+                active--; done++;
+                if (done >= cells.length) resolve();
+                else pump();
+                return;
+              }
+              setTimeout(poll, 400);
+            })();
+          })(cells[i++]);
+        }
+        if (cells.length === 0) resolve();
+      }
+      pump();
+    });
+  }
+
+  function setupOffscreenPause() {
+    if (!("IntersectionObserver" in window)) return;
+    if (window._kkOffObs) { window._kkOffObs.disconnect(); }
+    window._kkOffObs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        var cell = en.target;
+        cell.classList.toggle("offscreen", !en.isIntersecting);
+        // non mettere in pausa durante sync «tutti» hold — solo fuori vista e non GO
+        if (cell.classList.contains("gameover")) return;
+        var b = bridgeOf(cell);
+        if (!b || typeof b.setPaused !== "function") return;
+        var audioMode = document.getElementById("audio-mode").value;
+        if (audioMode === "all" && Date.now() < syncMem.holdUntil) return;
+        try { b.setPaused(!en.isIntersecting); } catch (e) {}
+      });
+    }, { root: document.getElementById("stage"), threshold: 0.15 });
+    eachCell(function (cell) { window._kkOffObs.observe(cell); });
+  }
+
   async function avviaTutti() {
-    // user gesture unlocks audio in all iframes
-    eachCell(function (cell) { startOne(cell); });
-    // R2: wasm/pck grandi → fino a alcuni minuti
-    var wr = await waitReady(USE_R2 ? 300000 : 45000);
-    console.log("bridges ready", wr);
     var tStart = performance.now();
+    document.getElementById("btn-go").classList.add("on");
+    document.getElementById("sync").textContent = "caricamento progressivo…";
+    await loadCellsProgressive(2);
+    var wr = await waitReady(USE_R2 ? 60000 : 15000);
+    console.log("bridges ready", wr);
     function kickAll() {
       eachCell(function (cell) {
         var b = bridgeOf(cell);
@@ -487,7 +652,6 @@
         } catch (e) {}
       });
     }
-    // stesso tick
     kickAll();
     startedTogether = true;
     if (!audioFocus) {
@@ -495,7 +659,6 @@
       if (first) audioFocus = first.dataset.agent;
     }
     applyAudioPolicy();
-    // ripeti start finché non sono in stage (titoli ostinati / ponte senza force-scene)
     var tries = 0;
     var maxTries = USE_R2 ? 20 : 8;
     var kickTimer = setInterval(function () {
@@ -513,8 +676,8 @@
         startAutoplayLoop();
       }
     }, 1000);
-    document.getElementById("btn-go").classList.add("on");
-    document.getElementById("sync").textContent = "t0=" + tStart.toFixed(0) + "ms · ready " + wr.ready + "/" + wr.total;
+    var readyMs = (performance.now() - tStart).toFixed(0);
+    document.getElementById("sync").textContent = "tutti pronti in " + readyMs + "ms · ready " + wr.ready + "/" + wr.total;
   }
 
   function loadReplay(cb) {
@@ -751,6 +914,31 @@
       var o = document.getElementById("opt-replay");
       if (r.ok) { o.disabled = false; }
     }).catch(function () {});
+  }
+
+  // Progresso dal shell Godot (postMessage kk-load)
+  window.addEventListener("message", function (ev) {
+    var d = ev.data;
+    if (!d || d.type !== "kk-load") return;
+    eachCell(function (cell) {
+      try {
+        if (cell.querySelector("iframe").contentWindow === ev.source) {
+          var pct = d.total ? (100 * d.current / d.total) : (d.pct || 0);
+          setLoadProgress(cell, pct, d.label || (Math.round(pct) + "%"));
+          if (pct >= 100) clearLoading(cell);
+        }
+      } catch (e) {}
+    });
+  });
+
+  document.getElementById("max-panels").addEventListener("change", function () {
+    this.dataset.user = "1";
+    if (!startedTogether) buildGrid();
+  });
+  // telefono: 2 riquadri di default
+  if (window.matchMedia && window.matchMedia("(max-width: 700px)").matches) {
+    var mp = document.getElementById("max-panels");
+    if (mp && !mp.dataset.user) mp.value = "2";
   }
 
   buildGrid();
