@@ -153,6 +153,9 @@ blockquote, pre, code, table, figure, li, .keep-together { break-inside: avoid; 
 <section class="chapter"><h1>Cinque agenti di coding sullo stesso compito: modelli locali contro un modello cloud piccolo</h1>
 <p><em>Prova del 27 novembre 2026 · progetto Kiki KaiKai (restauro web di un arcade del 1986, Godot 4.3)</em></p>
 <p><strong>Le cinque versioni si possono provare dal vivo, affiancate: <a href="./">pagina di confronto</a> · <a href="confronto-agenti-titolo.pdf">scarica il PDF</a></strong></p>
+<blockquote>
+<p><strong>Aggiornamento 28 novembre: seconda prova, molto più dura</strong> (chiudere la scena 3 uguale a MAME): vedi <a href="#7-seconda-prova-chiudere-la-scena-3">sezione 7</a>. Anche qui vince Haiku 5.5: l’unico che committa, aggiorna la specifica e lascia la suite verde.</p>
+</blockquote>
 <h2>In breve</h2>
 <p>Cinque agenti hanno ricevuto lo stesso prompt, per lo stesso compito, partendo dallo stesso commit: quattro modelli <strong>locali</strong> su un MacBook e un modello <strong>cloud piccolo</strong> (Claude Haiku 5.5). Quattro su cinque dichiarano il compito finito e la suite di 28 test è verde per tutti. Le schermate del gioco vero, però, raccontano un’altra storia: <strong>solo uno dei cinque titoli fa tutto quello che il prompt chiedeva.</strong></p>
 <ul>
@@ -447,7 +450,120 @@ blockquote, pre, code, table, figure, li, .keep-together { break-inside: avoid; 
 <h2>6. Prossimi passi</h2>
 <ul>
 <li><strong>Valutazione dal vivo</strong>: fatta. La <a href="./">pagina di confronto</a> mostra le cinque versioni giocabili affiancate, con valutazione alla cieca, voti esportabili e comandi condivisi. L’autoplay con il replay MAME e con Laya funziona solo in locale: il replay deriva dalla ROM e non si pubblica.</li>
-<li><strong>Prova più dura</strong>: chiudere la scena 3 del gioco (boss, aiutanti, proiettili, passaggio alla scena 4) <strong>uguale a MAME fotogramma per fotogramma</strong>, seguendo il metodo già usato per la scena 2. Il risultato è misurabile in modo oggettivo, cioè fino a quale fotogramma il port coincide con l’arcade. Tempo massimo 2 ore per agente.</li>
+<li><strong>Prova più dura</strong>: fatta il 28 novembre, vedi sezione 7. Era: chiudere la scena 3 del gioco (boss, aiutanti, proiettili, passaggio alla scena 4) <strong>uguale a MAME fotogramma per fotogramma</strong>, seguendo il metodo già usato per la scena 2. Il risultato è misurabile in modo oggettivo, cioè fino a quale fotogramma il port coincide con l’arcade. Tempo massimo 2 ore per agente.</li>
+</ul>
+<h2 id="7-seconda-prova-chiudere-la-scena-3">7. Seconda prova: chiudere la scena 3</h2>
+<p><em>Prova del 27-28 novembre 2026, notte. Stessi cinque agenti, stesso MacBook, un agente alla volta, tempo massimo 2 ore ciascuno.</em></p>
+<h3>Il compito</h3>
+<p>Portare il boss della scena 3 (l’E8h, con i suoi aiutanti, i proiettili, i 16 colpi, la morte e il passaggio alla scena 4) in modo che il gioco sia <strong>uguale all’arcade, misurato in MAME, su ogni fotogramma dal 13300 al 14320</strong>, rigiocando soltanto gli ingressi. Il prompt chiedeva di seguire il metodo già usato per il boss della scena 2:</p>
+<ul>
+<li>una sonda MAME (già pronta) e un fixture di soli numeri;</li>
+<li>un test nuovo nella suite che confronta ogni fotogramma;</li>
+<li>ogni valore preso dalla ROM con il suo indirizzo;</li>
+<li>le differenze non corrette dichiarate nel test e nella specifica;</li>
+<li>la specifica aggiornata nello stesso commit.</li>
+</ul>
+<p>Se l’agente non arriva in fondo, deve committare comunque il punto a cui è arrivato, con il test che dichiara onestamente fino a quale fotogramma il port è uguale.</p>
+<p>È un compito di altra scala rispetto al titolo: richiede di leggere il disassemblato, confrontare migliaia di righe di cattura e cambiare la logica di gioco senza rompere le scene già verificate.</p>
+<h3>Risultati</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>A · Qwen3.8 pi</th>
+<th>B · Inkling 2 Mini</th>
+<th>C · Qwen3-Coder-Next</th>
+<th>D · GLM-4.7-Flash</th>
+<th>E · Haiku 5.5 (cloud)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Tempo</strong></td>
+<td>84 min, si ferma da solo</td>
+<td>2 h, <strong>fermato</strong></td>
+<td>2 h, <strong>fermato</strong></td>
+<td>2 h, <strong>fermato</strong></td>
+<td><strong>17 min</strong></td>
+</tr>
+<tr>
+<td>Token in ingresso / uscita</td>
+<td>320k / 37k</td>
+<td>623k / 156k</td>
+<td>166k / 9k</td>
+<td>128k / 18k</td>
+<td>353k / 162k</td>
+</tr>
+<tr>
+<td>Token riletti dalla cache</td>
+<td>3,0 M</td>
+<td>31 M</td>
+<td>5,9 M</td>
+<td>1,1 M</td>
+<td>26 M</td>
+</tr>
+<tr>
+<td>Commit</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td><strong>sì</strong></td>
+</tr>
+<tr>
+<td>Test del boss scritto</td>
+<td>sì, non registrato</td>
+<td>sì, non registrato</td>
+<td><strong>no</strong></td>
+<td><strong>no</strong></td>
+<td>sì, registrato</td>
+</tr>
+<tr>
+<td><strong>Uguale a MAME fino al fotogramma</strong></td>
+<td>13692</td>
+<td>13692</td>
+<td>non misurabile</td>
+<td>nessun progresso</td>
+<td><strong>13704, dichiarato</strong></td>
+</tr>
+<tr>
+<td>Specifica aggiornata</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td>no</td>
+<td><strong>sì</strong></td>
+</tr>
+<tr>
+<td><strong>Suite (rilanciata da noi)</strong></td>
+<td>1 test rosso</td>
+<td>1 test rosso</td>
+<td>1 test rosso</td>
+<td>invariata</td>
+<td><strong>27/27 verde</strong></td>
+</tr>
+</tbody></table>
+<p><em>Il «test rosso» è lo stesso per i tre agenti: un controllo che diceva «il cancello non crea il boss», diventato falso appena il boss viene creato. Nessuno dei tre l’ha aggiornato. Haiku lo ha aggiornato.</em></p>
+<h3>Cosa ha fatto ciascuno</h3>
+<ul>
+<li><strong>E · Haiku 5.5: l’unico lavoro consegnabile.</strong> In 17 minuti ha creato il boss dal cancello, scritto fixture e test, registrato il test nella suite, aggiornato la specifica 22 e il diario, e fatto un commit onesto: uguale a MAME dal 13300 al <strong>13704</strong>, dichiarato nel test (<code>BOSS_LAST</code>). Le deviazioni note sono fissate nel test con il motivo. Elenca da solo cosa resta: il proiettile F0h sfasato dal 13705, il task 3B del lampeggio, colpi, morte e chiusura non ancora confrontati, il disegno del boss nello scenario non portato. Per il commit ha passato la propria identità solo a quel comando, senza toccare la configurazione git.</li>
+<li><strong>B · Inkling 2 Mini: il locale arrivato più lontano, ma senza consegnare.</strong> Il suo port, non committato, arriva fino alla chiusura del livello: i disegni del clear coincidono con MAME e il suo test fallisce su 35 controlli su 63.126. Il primo fotogramma diverso è però il 13693, il lampeggio del quarto colpo. Negli ultimi minuti girava in tondo sullo stesso evento («Hmm… let me reconsider»). Allo scadere delle 2 ore non aveva committato niente.</li>
+<li><strong>A · Qwen3.8 pi: buon inizio, poi si ferma.</strong> Crea il boss e scrive il test. Il port è uguale fino al 13692, poi diverge sul disegno del boss nello scenario e arriva solo a 8 colpi su 16. Dopo una compattazione del contesto si è fermato da solo, a 84 minuti, senza commit.</li>
+<li><strong>C · Qwen3-Coder-Next: due ore perse su un comando.</strong> Ha creato il boss ma non ha scritto il test. Ha passato 110 minuti su <code>godot --check-only</code>, che senza progetto non termina mai. Ha anche riformattato per intero un file di dati: 3.763 righe di diff per cambiarne una chiave.</li>
+<li><strong>D · GLM-4.7-Flash: fuori strada.</strong> Ha riscritto la sonda MAME, che era già pronta e non andava toccata, poi il fixture. È stato fermato mentre cominciava il test. Il gioco è invariato.</li>
+</ul>
+<h3>Cosa insegna</h3>
+<ol>
+<li><strong>Su un compito vero il divario si allarga.</strong> Sul titolo i locali arrivavano in fondo con difetti; qui nessun locale consegna. Haiku chiude in 17 minuti quello che i locali non chiudono in 2 ore.</li>
+<li><strong>Arrivare lontano non basta: bisogna consegnare.</strong> Inkling ha il port locale più avanti, ma senza commit, specifica e suite verde il suo lavoro non si può usare. La regola «se non finisci, committa onestamente il punto a cui sei» l’ha seguita solo Haiku.</li>
+<li><strong>Il modo di fallire resta lo stesso: bloccarsi.</strong> Un comando che non termina (Coder), un giro a vuoto sullo stesso dato (Inkling), lo stop dopo la compattazione (Qwen). Il tempo massimo e un controllo esterno restano indispensabili.</li>
+<li><strong>Il fotogramma esatto rende la prova oggettiva.</strong> Non serve un giudizio sul codice: il test dice fin dove il port è uguale all’arcade. Tutti e tre i port misurabili si fermano nello stesso punto, il quarto colpo al boss (13693-13705), che è quindi la parte davvero difficile della ROM.</li>
+</ol>
+<h3>Limiti</h3>
+<ul>
+<li>Una sola esecuzione per agente. I modelli locali hanno finestre di contesto piccole (66k-131k token) e hanno dovuto compattare più volte.</li>
+<li>I token di Haiku vengono dal registro di Claude Code (97 chiamate), quelli dei locali dal contatore di pi: le due misure sono vicine ma non identiche.</li>
+<li>La cattura MAME e tutto ciò che ne deriva restano in locale (ADR-0005). Nel commit va solo il fixture di soli numeri, come per la scena 2.</li>
+<li>Il commit di Haiku è sul suo ramo di prova, non ancora integrato. Arriva fino al 13704: per chiudere davvero la scena 3 serve un altro giro.</li>
 </ul>
 </section>
 </body>
