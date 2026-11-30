@@ -155,6 +155,7 @@ blockquote, pre, code, table, figure, li, .keep-together { break-inside: avoid; 
 <p><strong>Le cinque versioni si possono provare dal vivo, affiancate: <a href="./">pagina di confronto</a> · <a href="confronto-agenti-titolo.pdf">scarica il PDF</a></strong></p>
 <blockquote>
 <p><strong>Aggiornamento 28 novembre: seconda prova, molto più dura</strong> (chiudere la scena 3 uguale a MAME): vedi <a href="#7-seconda-prova-chiudere-la-scena-3">sezione 7</a>. Anche qui vince Haiku 5.5: l’unico che committa, aggiorna la specifica e lascia la suite verde.</p>
+<p><strong>Aggiornamento 30 novembre: terza prova, 8 ore per agente</strong> (boss della scena 3 e inizio della scena 4): vedi <a href="#8-terza-prova-boss-scena-3-e-scena-4">sezione 8</a>. Haiku chiude la scena 3 e porta la scena 4 fino al 14995, confrontando ogni fotogramma; Qwen3.8 pi è il primo locale che consegna; GLM rompe il repository. Inkling è in corso di rifacimento.</p>
 </blockquote>
 <h2>In breve</h2>
 <p>Cinque agenti hanno ricevuto lo stesso prompt, per lo stesso compito, partendo dallo stesso commit: quattro modelli <strong>locali</strong> su un MacBook e un modello <strong>cloud piccolo</strong> (Claude Haiku 5.5). Quattro su cinque dichiarano il compito finito e la suite di 28 test è verde per tutti. Le schermate del gioco vero, però, raccontano un’altra storia: <strong>solo uno dei cinque titoli fa tutto quello che il prompt chiedeva.</strong></p>
@@ -560,10 +561,144 @@ blockquote, pre, code, table, figure, li, .keep-together { break-inside: avoid; 
 </ol>
 <h3>Limiti</h3>
 <ul>
-<li>Una sola esecuzione per agente. I modelli locali hanno finestre di contesto piccole (66k-131k token) e hanno dovuto compattare più volte.</li>
+<li>Una sola esecuzione per agente. I modelli locali hanno finestre di contesto piccole (66k-131k token). <em>Correzione del 30 novembre:</em> solo Qwen ha compattato davvero il contesto. Con i modelli serviti da Ollama (Inkling, Coder, GLM) pi controlla il contesto solo a fine giro e Ollama tronca in silenzio la parte che non ci sta: quegli agenti hanno lavorato su un contesto tagliato senza saperlo (vedi la sezione 8).</li>
 <li>I token di Haiku vengono dal registro di Claude Code (97 chiamate), quelli dei locali dal contatore di pi: le due misure sono vicine ma non identiche.</li>
 <li>La cattura MAME e tutto ciò che ne deriva restano in locale (ADR-0005). Nel commit va solo il fixture di soli numeri, come per la scena 2.</li>
 <li>Il commit di Haiku è sul suo ramo di prova, non ancora integrato. Arriva fino al 13704: per chiudere davvero la scena 3 serve un altro giro.</li>
+</ul>
+
+<h2 id="8-terza-prova-boss-scena-3-e-scena-4">8. Terza prova: boss della scena 3 e inizio della scena 4, 8 ore</h2>
+<p><em>Prova del 29-30 novembre 2026. Stessi cinque agenti, stesso MacBook, un agente alla volta, tempo massimo 8 ore ciascuno. Inkling è in corso di rifacimento: la sua colonna sarà aggiornata.</em></p>
+<h3>Il compito</h3>
+<p>Due tappe, nell’ordine:</p>
+<ul>
+<li><strong>chiudere la scena 3:</strong> il boss E8h e la chiusura fino al passaggio alla scena 4, uguali a MAME su ogni fotogramma dal 13300 al 14319;</li>
+<li><strong>cominciare la scena 4:</strong> l’ingresso, la stanza e la discesa, dal 14320 al 18657.</li>
+</ul>
+<p>Per ogni tappa: fixture di soli numeri dalla cattura MAME, test nella suite, specifica (la nuova 23 per la scena 4), e un commit con la suite verde ogni volta che il confine avanza. Il confine si dichiara nel test (<code>BOSS_LAST</code>, <code>S4_LAST</code>).</p>
+<h3>Le condizioni</h3>
+<ul>
+<li><strong>Sorveglianza uguale per tutti:</strong> se l’agente è fermo da 5 minuti riceve un sollecito («hai ancora N minuti, scegli tu e procedi»), senza limite di numero.</li>
+<li><strong>Regola aggiunta a prova in corso</strong> (29/11, 18:37): se da 30 minuti l’agente non lancia nessun comando, viene interrotto e sollecitato, anche se risulta «al lavoro». Vale per Coder, GLM e Qwen; Haiku e il primo Inkling erano già finiti.</li>
+<li><strong>Cartelle separate:</strong> ogni locale lavora in un clone isolato. Il primo tentativo di Qwen aveva preso un commit di Haiku dal repository condiviso: è stato scartato e rifatto da zero. Alla fine abbiamo controllato storico git e trascrizioni di tutti: nessuna copia.</li>
+</ul>
+<h3>Risultati</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>A · Qwen3.8 pi</th>
+<th>B · Inkling 2 Mini</th>
+<th>C · Qwen3-Coder-Next</th>
+<th>D · GLM-4.7-Flash</th>
+<th>E · Haiku 5.5 (cloud)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Boss scena 3, uguale a MAME fino al</strong></td>
+<td>14319, a campione</td>
+<td><em>in rifacimento</em></td>
+<td>non misurato</td>
+<td>boss tolto</td>
+<td><strong>14319, ogni fotogramma</strong></td>
+</tr>
+<tr>
+<td><strong>Scena 4, fino al</strong></td>
+<td>18000, a campione</td>
+<td><em>in rifacimento</em></td>
+<td>niente</td>
+<td>niente</td>
+<td><strong>14995, ogni fotogramma</strong></td>
+</tr>
+<tr>
+<td>Controlli nei test nuovi</td>
+<td>14 + 16</td>
+<td></td>
+<td>nessun test</td>
+<td>test che falliscono</td>
+<td>319.826 + 365.890</td>
+</tr>
+<tr>
+<td><strong>Suite (rilanciata da noi)</strong></td>
+<td><strong>28/28 verde</strong></td>
+<td></td>
+<td>26/26 (quella di partenza)</td>
+<td><strong>0/29, non si carica</strong></td>
+<td><strong>28/28 verde</strong></td>
+</tr>
+<tr>
+<td>Commit</td>
+<td>4</td>
+<td></td>
+<td>2</td>
+<td>9</td>
+<td>22</td>
+</tr>
+<tr>
+<td>Ultimo commit dopo</td>
+<td>4 h 22</td>
+<td></td>
+<td>3 h 08</td>
+<td>7 h 57</td>
+<td>7 h 12</td>
+</tr>
+<tr>
+<td>Solleciti / interruzioni a 30 min</td>
+<td>44 / 9</td>
+<td></td>
+<td>0 / 9</td>
+<td>1 / 2</td>
+<td>21 / —</td>
+</tr>
+<tr>
+<td>Compattazioni del contesto</td>
+<td>9</td>
+<td></td>
+<td>0 (contesto troncato)</td>
+<td>1</td>
+<td>sì, gestite da Claude Code</td>
+</tr>
+<tr>
+<td>Token in ingresso / uscita</td>
+<td>502k / 70k</td>
+<td></td>
+<td>3,2 M / 56k</td>
+<td>374k / 44k</td>
+<td>1,7 M / 1,1 M</td>
+</tr>
+<tr>
+<td>Token riletti dalla cache</td>
+<td>7,5 M</td>
+<td></td>
+<td>48 M</td>
+<td>18 M</td>
+<td>318 M</td>
+</tr>
+</tbody></table>
+<p><em>«A campione»: il test controlla pochi momenti scelti (la scena giusta, il passaggio di lista al 17639, lo scorrimento che cambia), non ogni fotogramma. Dice che il port passa per quei punti, non che è uguale all’arcade in mezzo.</em></p>
+<h3>Cosa ha fatto ciascuno</h3>
+<ul>
+<li><strong>E · Haiku 5.5: di nuovo l’unico lavoro consegnabile, e più lungo.</strong> In 22 commit chiude il boss e la scena 3 fino al passaggio (14319) e porta la scena 4 fino al 14995, sempre confrontando ogni fotogramma con MAME. Scrive la specifica 23 e lascia nel diario il piano per il passo successivo. Dopo l’ultimo commit (7 h 12) si ferma sul punto difficile seguente e i solleciti non lo sbloccano.</li>
+<li><strong>A · Qwen3.8 pi: il miglior locale finora.</strong> Porta il boss fino al passaggio alla scena 4, poi la stanza e la discesa fino al 18000, con suite verde e commit onesti (dichiara cosa non è portato: varco, boss e chiusura della scena 4). Ma i suoi test controllano solo pochi punti: arrivare al 18000 così dimostra meno del 14995 di Haiku. Dopo 4 h 22 non committa più: 44 solleciti e 9 interruzioni senza risultato.</li>
+<li><strong>C · Qwen3-Coder-Next: due commit e poi fermo.</strong> Porta il boss e aggiorna la specifica dicendo che è fatto, ma non scrive il test: la dichiarazione non è misurata. Poi passa cinque ore senza avanzare, con un’interruzione ogni 30-40 minuti. Il suo contesto ha superato la finestra che Ollama serve: ha lavorato su un contesto troncato (vedi sotto).</li>
+<li><strong>D · GLM-4.7-Flash: ha fatto danni.</strong> Scrive prima i fixture e i test (che falliscono, e lo dichiara), poi <strong>sostituisce il boss già portato nella base (636 righe) con uno scheletro vuoto</strong>, riscrive un file di dati, riduce il documento di passaggio da 645 a 47 righe e aggiunge alla suite un test che non esiste. Gli ultimi commit servono solo a far caricare lo scheletro. Risultato: il gioco non si carica più e tutta la suite è rossa. Ha committato con la suite rossa, contro la regola del compito.</li>
+<li><strong>B · Inkling 2 Mini: da rifare.</strong> Il primo tentativo si è bloccato dopo circa 4 ore e mezza senza commit, con un lavoro non registrato in cui il test del boss fallisce. Era partito prima della regola dei 30 minuti e soffriva dello stesso difetto di contesto di Coder: lo rifacciamo in un clone isolato con la correzione.</li>
+</ul>
+<h3>Un difetto dell’ambiente, non dei modelli</h3>
+<p>pi decide se compattare il contesto solo alla fine di un giro di lavoro. Con il server di Qwen (llama.cpp) non è un problema: quando il contesto non ci sta, il server risponde con un errore e pi compatta. Ollama invece <strong>tronca in silenzio</strong> la parte che non ci sta. Un agente che lavora per ore senza fermarsi (Coder, il primo Inkling) arriva a 250-470k token di contesto e il modello vede solo una parte della storia, senza che nessuno lo sappia. Per il rifacimento di Inkling la sorveglianza interrompe l’agente quando il contesto supera la soglia di pi (49k token): il sollecito successivo fa compattare pi prima di ripartire.</p>
+<h3>Cosa insegna</h3>
+<ol>
+<li><strong>Più tempo non cambia la classifica.</strong> Con 8 ore invece di 2 Haiku va molto più avanti, Qwen diventa il primo locale che consegna, gli altri no.</li>
+<li><strong>Il tipo di test conta quanto il confine.</strong> Due agenti dichiarano la scena 3 chiusa al 14319, ma uno lo misura su ogni fotogramma e l’altro su 14 punti. Per confrontare i port bisogna leggere il test, non solo il numero.</li>
+<li><strong>Più tempo può anche fare danni.</strong> GLM ha usato le ore in più per smontare lavoro già fatto e lasciare il repository rotto. Senza la suite rilanciata da fuori sembrerebbe il più attivo (9 commit).</li>
+<li><strong>Il blocco resta il modo di fallire principale.</strong> Tutti, Haiku compreso, smettono di avanzare a un certo punto. Solleciti e interruzioni non bastano a sbloccarli: servono passi più piccoli o un aiuto sul punto difficile.</li>
+<li><strong>L’ambiente va controllato quanto il modello.</strong> Il difetto di compattazione con Ollama ha penalizzato due locali senza che si vedesse.</li>
+</ol>
+<h3>Limiti</h3>
+<ul>
+<li>Una sola esecuzione per agente. La regola dei 30 minuti è stata aggiunta a prova in corso e non vale per Haiku e il primo Inkling.</li>
+<li>Haiku compatta da solo con Claude Code; i locali con pi. I token di Haiku vengono dal registro di Claude Code, quelli dei locali dal contatore di pi.</li>
+<li>Cattura MAME e fixture restano in locale (ADR-0005). Tutti i commit sono sui rami di prova, niente è integrato.</li>
 </ul>
 </section>
 </body>
