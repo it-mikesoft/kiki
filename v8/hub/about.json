@@ -1,0 +1,11 @@
+{
+  "name": "kiki",
+  "version": "0.0.1",
+  "revision": "7b1a422",
+  "branch": "wip/scena1-stanza",
+  "built_at": "2026-12-28T19:07:38Z",
+  "source": "https://github.com/mmondora/Kiki_KaiKai",
+  "developer": "MikeSoft",
+  "license": "proprietary",
+  "stack": "godot 4.3 + gdscript"
+}
